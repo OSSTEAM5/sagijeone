@@ -115,6 +115,8 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
       font-size: 0.82rem;
       color: #475569;
       font-weight: 600;
@@ -168,6 +170,8 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
     }
 
     .input-label {
@@ -221,8 +225,15 @@
       align-items: center;
       justify-content: center;
       gap: 8px;
+      line-height: 1.35;
+      text-align: center;
       box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
       transition: all 0.2s ease;
+    }
+
+    .btn-analyze svg,
+    .btn-ocr svg {
+      flex-shrink: 0;
     }
 
     .btn-analyze:hover {
@@ -384,6 +395,7 @@
     .level-icon-wrapper {
       width: 52px;
       height: 52px;
+      flex-shrink: 0;
       border-radius: 50%;
       display: flex;
       align-items: center;
@@ -509,6 +521,8 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
     }
 
     .signal-title {
@@ -524,6 +538,8 @@
       color: #475569;
       padding: 2px 8px;
       border-radius: 4px;
+      flex-shrink: 0;
+      white-space: nowrap;
     }
 
     .signal-row {
@@ -561,11 +577,15 @@
       width: 100%;
       border-left: 2px solid #cbd5e1;
       font-style: italic;
+      word-break: break-word;
+      overflow-wrap: anywhere;
     }
 
     .advice-text {
       color: #1e293b;
       font-weight: 500;
+      word-break: break-word;
+      overflow-wrap: anywhere;
     }
 
     /* 신호 없음(안전) 상태 표시 */
@@ -577,6 +597,53 @@
       border-radius: var(--radius-md);
       color: var(--text-muted);
       font-size: 0.92rem;
+    }
+
+    .no-signals-box.safe-caution {
+      text-align: left;
+      padding: 18px 18px;
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      border-left: 4px solid #f59e0b;
+      color: #78350f;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .safe-warning-title {
+      font-size: 0.96rem;
+      font-weight: 700;
+      color: #92400e;
+      word-break: keep-all;
+    }
+
+    .safe-warning-desc {
+      font-size: 0.88rem;
+      color: #78350f;
+      line-height: 1.5;
+      word-break: keep-all;
+    }
+
+    .safe-lookup-guide {
+      font-size: 0.84rem;
+      color: #475569;
+      background: rgba(255, 255, 255, 0.75);
+      border: 1px solid #fde68a;
+      border-radius: var(--radius-sm);
+      padding: 8px 10px;
+      line-height: 1.5;
+      word-break: keep-all;
+    }
+
+    .safe-lookup-link {
+      color: #1d4ed8;
+      font-weight: 600;
+      text-decoration: underline;
+    }
+
+    .safe-lookup-link:hover {
+      color: #1e40af;
     }
 
     /* 권장 행동 리스트 */
@@ -718,6 +785,7 @@
     .privacy-badge {
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: 5px;
       background: #f1f5f9;
       color: #475569;
@@ -726,6 +794,9 @@
       font-size: 0.76rem;
       font-weight: 500;
       margin-top: 4px;
+      line-height: 1.4;
+      word-break: keep-all;
+      max-width: 100%;
     }
 
     /* 미리보기 카드 */
@@ -744,12 +815,15 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 8px;
     }
 
     .preview-file-info {
       display: flex;
       align-items: center;
       gap: 6px;
+      flex: 1;
+      min-width: 0;
       font-size: 0.86rem;
       font-weight: 600;
       color: #334155;
@@ -758,9 +832,17 @@
       white-space: nowrap;
     }
 
+    .preview-file-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+
     .preview-file-size {
       color: var(--text-muted);
       font-weight: 400;
+      flex-shrink: 0;
     }
 
     .btn-remove-image {
@@ -773,6 +855,13 @@
       padding: 4px 8px;
       border-radius: var(--radius-sm);
       transition: background 0.15s;
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+
+    .btn-remove-image:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
     }
 
     .btn-remove-image:hover {
@@ -811,6 +900,8 @@
       align-items: center;
       justify-content: center;
       gap: 8px;
+      line-height: 1.35;
+      text-align: center;
       transition: all 0.2s ease;
       box-shadow: var(--shadow-sm);
     }
@@ -939,11 +1030,16 @@
         padding: 14px;
       }
       .tab-btn {
-        padding: 9px 12px;
-        font-size: 0.88rem;
+        padding: 9px 8px;
+        font-size: 0.86rem;
+        white-space: nowrap;
       }
       .drop-zone {
         padding: 22px 14px;
+      }
+      .privacy-badge {
+        border-radius: 12px;
+        padding: 6px 12px;
       }
       .preview-img-wrapper {
         max-height: 190px;
@@ -1044,10 +1140,10 @@
         <div class="preview-header">
           <div class="preview-file-info">
             <span>📎</span>
-            <span id="previewFileName">screenshot.png</span>
+            <span id="previewFileName" class="preview-file-name">screenshot.png</span>
             <span id="previewFileSize" class="preview-file-size">(120 KB)</span>
           </div>
-          <button type="button" class="btn-remove-image" onclick="removeImage()">✕ 이미지 취소</button>
+          <button type="button" id="removeImageBtn" class="btn-remove-image" onclick="removeImage()">✕ 이미지 취소</button>
         </div>
         <div class="preview-img-wrapper">
           <img id="imagePreview" src="" alt="업로드한 캡처 미리보기" class="preview-img">
@@ -1413,7 +1509,7 @@
       if (result.level === "특이 신호 없음") {
         levelCard.classList.add('status-safe');
         levelIcon.textContent = "🛡️";
-        levelDescription.textContent = "거래 대화에서 특별한 위험 신호가 감지되지 않았습니다.";
+        levelDescription.textContent = "감지된 위험 신호는 없지만, 안전을 보장하는 것은 아니에요.";
       } else if (result.level === "주의") {
         levelCard.classList.add('status-warning');
         levelIcon.textContent = "⚠️";
@@ -1438,8 +1534,17 @@
 
       if (signalCount === 0) {
         signalsContainer.innerHTML = `
-          <div class="no-signals-box">
-            발견된 위험 신호가 없습니다. 편안한 거래 되세요!
+          <div class="no-signals-box safe-caution">
+            <p class="safe-warning-title">⚠️ 신호가 없어도 안전하다는 뜻은 아니에요.</p>
+            <p class="safe-warning-desc">
+              새롭거나 교묘한 수법은 탐지되지 않을 수 있습니다. 입금 전에 판매자 계좌·번호의 사기 이력을 꼭 확인하세요.
+            </p>
+            <p class="safe-lookup-guide">
+              🔍 거래 전 조회:
+              <a class="safe-lookup-link" href="https://ecrm.police.go.kr/minwon/main" target="_blank" rel="noopener noreferrer">경찰청 사이버안전지킴이(ecrm.police.go.kr)</a>
+              ·
+              <a class="safe-lookup-link" href="https://thecheat.co.kr" target="_blank" rel="noopener noreferrer">더치트(thecheat.co.kr)</a>
+            </p>
           </div>
         `;
       } else {
@@ -1469,18 +1574,23 @@
 
       // 3. 종합 권장 행동 목록 (advice) 렌더링
       adviceList.innerHTML = '';
-      if (result.advice && result.advice.length > 0) {
-        // [수업 적용] 2강 Higher-Order Functions & Anonymous Functions — forEach 고차 함수에 화살표 익명 함수(lambda 대응)를 전달하여 권장 행동 리스트 렌더링
-        result.advice.forEach(item => {
-          const li = document.createElement('li');
-          li.className = 'advice-item';
-          li.innerHTML = `
-            <span class="advice-check-icon">✓</span>
-            <span>${escapeHtml(item)}</span>
-          `;
-          adviceList.appendChild(li);
-        });
-      }
+      const adviceItems = (result.advice && result.advice.length > 0)
+        ? result.advice
+        : [
+            "신호가 없더라도 입금 전에 판매자 계좌번호·전화번호의 사기 피해 이력을 꼭 확인하세요.",
+            "경찰청 사이버안전지킴이(ecrm.police.go.kr)나 더치트에서 사기 이력 조회 후 거래하세요.",
+            "가능하면 앱 내 안전결제나 직거래를 이용하고, 외부 메신저·낯선 결제 링크는 피하세요."
+          ];
+      // [수업 적용] 2강 Higher-Order Functions & Anonymous Functions — forEach 고차 함수에 화살표 익명 함수(lambda 대응)를 전달하여 권장 행동 리스트 렌더링
+      adviceItems.forEach(item => {
+        const li = document.createElement('li');
+        li.className = 'advice-item';
+        li.innerHTML = `
+          <span class="advice-check-icon">✓</span>
+          <span>${escapeHtml(item)}</span>
+        `;
+        adviceList.appendChild(li);
+      });
 
       // 4. 단정하지 않는다는 안내 문구 (notice는 항상 노출)
       noticeText.textContent = result.notice || "이 결과는 위험 신호를 알려드릴 뿐, 판매자가 사기꾼이라는 뜻은 아닙니다.";
@@ -1623,6 +1733,7 @@
      */
     async function handleOcrExtract() {
       const ocrBtn = document.getElementById('ocrBtn');
+      const removeImageBtn = document.getElementById('removeImageBtn');
       const chatInput = document.getElementById('chatInput');
       const ocrNoticeBanner = document.getElementById('ocrNoticeBanner');
       const ocrFailBanner = document.getElementById('ocrFailBanner');
@@ -1642,6 +1753,7 @@
       // 1. 인식 중 표시: 버튼 비활성화 + "글자 인식 중… (처음엔 10초 정도 걸려요)"
       const originalHTML = ocrBtn.innerHTML;
       ocrBtn.disabled = true;
+      if (removeImageBtn) removeImageBtn.disabled = true;
       ocrBtn.innerHTML = `
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="animation: spin 1s linear infinite;">
           <circle cx="12" cy="12" r="10" stroke-opacity="0.25"></circle>
@@ -1688,6 +1800,7 @@
         }
       } finally {
         ocrBtn.disabled = false;
+        if (removeImageBtn) removeImageBtn.disabled = false;
         ocrBtn.innerHTML = originalHTML;
       }
     }
