@@ -42,3 +42,32 @@ def test_url_dot_is_not_split():
     """주소 속 '.'에서 문장을 나누면 안 됨"""
     r = analyze("판매자: 결제는 https://daangn-pay.com/order 로 해주세요. 괜찮죠?")
     assert [s["code"] for s in r["signals"]] == ["URL_LOOKALIKE"]
+
+# ---- #92: 부탁하는 말은 질문 모양이어도 신호를 지우지 않음 ----
+def test_messenger_request_with_question_is_flagged():
+    """'~주실래요?'는 질문이 아니라 부탁 → 외부 메신저 유도가 나와야 함"""
+    r = analyze("판매자: 카톡 아이디 abc123으로 연락 주실래요?")
+    assert "EXTERNAL_MESSENGER" in [s["code"] for s in r["signals"]]
+
+
+def test_messenger_suggestion_with_question_is_flagged():
+    """T-정윤재-01: '카톡으로 얘기하실래요?'"""
+    r = analyze("판매자: 근데 여기 알림이 잘 안 와서 카톡으로 얘기하실래요?")
+    assert "EXTERNAL_MESSENGER" in [s["code"] for s in r["signals"]]
+
+
+def test_messenger_request_with_can_you_is_flagged():
+    """T-박태민-01: '~주실 수 있나요?'"""
+    r = analyze("판매자: 앱 알림이 자꾸 안떠서요 카톡 fake_trade99 로 톡 주실수있나요?")
+    assert "EXTERNAL_MESSENGER" in [s["code"] for s in r["signals"]]
+
+
+def test_purchase_confirm_request_with_question_is_flagged():
+    r = analyze("판매자: 앱에서 구매확정만 먼저 눌러주실래요?")
+    assert "PURCHASE_CONFIRM_FIRST" in [s["code"] for s in r["signals"]]
+
+
+def test_refusal_question_is_still_filtered():
+    """안전결제 거부는 계속 질문 필터 적용 (#32 동작 유지)"""
+    r = analyze("구매자: 안전결제 안 되나요?")
+    assert r["signals"] == []
