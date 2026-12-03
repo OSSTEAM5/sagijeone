@@ -85,6 +85,26 @@ PRESSURE_PATTERNS = [
 ]
 # 이 표현이 들어간 문장은 재촉이 아니라 입금 확인 안내 → 제외 (#43)
 PRESSURE_EXCLUDE = ["확인했"]
+# [수업 적용] 정규식 대안(|)·전방 비교 — 같은 종류의 표현을 하나의 패턴으로 묶기 (#91)
+# 구매자에게 결정을 맡기는 말이 있으면 재촉이 아님 → 문장 전체 제외 (#91, T-신재원-10)
+# 예) "먼저 결제하시는 분께 드릴 것 같은데 천천히 보셔도 괜찮아요", "서두르실 필요 없어요"
+# - "천천히" 하나만으로는 빼지 않음: "선입금 해주시면 천천히 보내드릴게요"(판매자 발송 얘기)는 계속 잡기
+PRESSURE_CALM_RE = re.compile(
+    r"천천히\s*(보(셔|세|시|고)|생각|고민|결정|알아보|비교|확인)"   # "천천히 보내드릴게요"(발송)는 제외
+    r"|서두르(실|지)\s*(필요|않|마)"
+    r"|급하게\s*(안|결정\s*안|결정하지|하지)"
+    r"|급하지\s*않|안\s*급해"
+    r"|여유\s*(있게|롭게)\s*(보(셔|세|시|고)|생각|고민|결정)"
+)
+# [수업 적용] 정규식 앵커(^) — 잡힌 표현 "바로 뒤"만 보고 부정인지 판단 (#91)
+# 재촉 표현 바로 뒤에 부정·거절이 오면 그 표현은 건너뜀 (#91, T-이주형-10)
+# 예) "선입금 말고", "선입금 안 하셔도 돼요", "먼저 입금하실 필요 없어요", "선입금은 안 받아요"
+# - "선입금 안 하시면 다른 분께 넘길게요"는 협박이라 계속 잡기 ("안 하셔도/안 해도"만 부정으로 봄)
+PRESSURE_NEGATION_RE = re.compile(
+    r"^(은|는|을|를)?\s*(말고|대신)"                                  # "선입금 말고", "선입금 대신"
+    r"|^\S{0,4}\s*(안\s*(하셔도|해도|주셔도|보내셔도|받|해요|합니다)"   # "선입금 안 하셔도", "선입금은 안 받아요"
+    r"|(하실\s*)?필요\s*(는|가)?\s*없)"                              # "먼저 입금하실 필요 없어요"
+)
 
 # [수업 적용] 4강 Decorator — @detector로 탐지기 자동 등록
 @detector
@@ -96,8 +116,13 @@ def detect_payment_pressure(messages: list[Message]) -> list[Signal]:
             continue
         if any(w in m["text"] for w in PRESSURE_EXCLUDE):
             continue
+        if PRESSURE_CALM_RE.search(m["text"]):     # 결정을 맡기는 말 → 재촉 아님 (#91)
+            continue
         for p in PRESSURE_PATTERNS:
             found = re.search(p, m["text"])
+            # "선입금 말고"처럼 바로 뒤가 부정이면 이 표현은 건너뛰고 다른 표현 검사 (#91)
+            if found and PRESSURE_NEGATION_RE.search(m["text"][found.end():]):
+                continue
             if found:
                 signals.append({
                     "code": "PAYMENT_PRESSURE",
@@ -116,6 +141,19 @@ BANK_TRANSFER_ONLY_PATTERNS = ["계좌로만", "계좌이체만", "이체로만"
                                "무통장입금으로만", "무통장 입금으로만", "무통장으로만"]   # #71
 # "계좌이체만 아니면 다 돼요"처럼 오히려 다른 방법을 허용하는 문장은 제외 (#43)
 BANK_TRANSFER_EXCLUDE = ["아니면"]
+# [수업 적용] 정규식 앵커(^) + 문장부호 제한 — 같은 문장 안의 부정만 인정 (#91)
+# "계좌이체만" 뒤에 고집하지 않는다는 부정이 오면 제외 (#91, T-이주형-08)
+# 예) "계좌이체만 고집하는 건 저도 별로라서", "계좌로만 받진 않아요", "현금으로만 하실 필요 없어요",
+#     "계좌이체만 되는 건 아니에요"
+# - 쉼표·문장부호를 넘지 않음: "계좌로만 받아요. 안전결제는 안 해요"는 계속 잡기
+BANK_TRANSFER_NEGATION_RE = re.compile(
+    r"^[^.?!,]{0,12}?("
+    r"고집[^.?!,]{0,8}?(별로|싫|안\s|않)"
+    r"|(받|하|고집하)(진|지는|지)\s*않"
+    r"|필요\s*(는|가)?\s*없"
+    r"|(건|거|것)\s*(은|는)?\s*아니"
+    r")"
+)
 
 
 # [수업 적용] 4강 Decorator — @detector로 탐지기 자동 등록
@@ -129,7 +167,10 @@ def detect_bank_transfer_only(messages: list[Message]) -> list[Signal]:
         if any(w in m["text"] for w in BANK_TRANSFER_EXCLUDE):
             continue
         for p in BANK_TRANSFER_ONLY_PATTERNS:
-            if p in m["text"]:
+            pos = m["text"].find(p)
+            if pos >= 0 and BANK_TRANSFER_NEGATION_RE.search(m["text"][pos + len(p):]):
+                continue    # 부정하는 말 → 고집 아님 (#91)
+            if pos >= 0:
                 signals.append({
                     "code": "BANK_TRANSFER_ONLY",
                     "signal": "계좌이체만 요구",
