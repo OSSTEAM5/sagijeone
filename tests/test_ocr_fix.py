@@ -14,6 +14,8 @@ def codes(text):
     ("카카오록으로 연락 주세요", "카카오톡으로 연락 주세요"),
     ("안전걸제는 안 해요", "안전결제는 안 해요"),
     ("계솨로만 받아요", "계좌로만 받아요"),
+    ("안슨결제는 안 해요", "안전결제는 안 해요"),       # #90 N06
+    ("계좌이처로만 받아요", "계좌이체로만 받아요"),     # #90 N06
 ])
 def test_typos_are_fixed(wrong, right):
     assert fix_ocr_typos(wrong) == right
@@ -35,3 +37,12 @@ def test_ocr_typo_refusal_is_detected():
 def test_spaced_word():
     assert fix_ocr_typos("안전결 제는 안 해요") == "안전결제는 안 해요"
     assert fix_ocr_typos("안 전결제는 안해요") == "안전결제는 안해요"
+
+
+# #90 캡처 실험에서 나온 오타도 탐지되는지
+def test_ocr_typo_refusal_n06_is_detected():
+    assert "SAFE_PAYMENT_REFUSAL" in codes("판매자: 안슨결제는 안 해요")
+
+
+def test_ocr_typo_bank_transfer_is_detected():
+    assert "BANK_TRANSFER_ONLY" in codes("판매자: 계좌이처로만 받아요")
