@@ -31,3 +31,7 @@ def test_ocr_typo_messenger_is_detected():
 
 def test_ocr_typo_refusal_is_detected():
     assert "SAFE_PAYMENT_REFUSAL" in codes("판매자: 안전걸제는 안 해요")
+
+def test_spaced_word():
+    assert fix_ocr_typos("안전결 제는 안 해요") == "안전결제는 안 해요"
+    assert fix_ocr_typos("안 전결제는 안해요") == "안전결제는 안해요"
