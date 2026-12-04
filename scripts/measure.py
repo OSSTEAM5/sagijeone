@@ -1,7 +1,11 @@
-"""[3번 담당] 오탐·미탐 측정 스크립트 (이슈 #72)
+"""[3번 담당] 오탐·미탐 측정 스크립트 (이슈 #72, #92)
 
 사용법 (저장소 맨 위 폴더에서):
     py scripts/measure.py
+        → docs/measurement.md 에 결과 저장
+          docs/measurement_before.md 가 있으면 "수정 전후 비교"도 같이 만든다
+    py scripts/measure.py --out docs/measurement_before.md --label "수정 전"
+        → 수정 전 결과를 따로 저장할 때
 
 하는 일
 1. 표본 파일(docs/samples.md, docs/samples_blind/*.md)에서 대화와 기대 결과를 읽는다
@@ -12,6 +16,8 @@
 - 오탐: 정상 대화인데 신호가 하나라도 나옴
 - 미탐: 위험 대화인데 신호가 하나도 안 나옴
 """
+import argparse
+import json
 import re
 import sys
 from collections import Counter
@@ -25,6 +31,17 @@ from app.pipeline import analyze  # noqa: E402
 
 SAMPLE_FILES = [ROOT / "docs" / "samples.md", *sorted((ROOT / "docs" / "samples_blind").glob("*.md"))]
 OUT = ROOT / "docs" / "measurement.md"
+BEFORE = ROOT / "docs" / "measurement_before.md"
+
+# 표본 그룹 (#92)
+# - 본 표본: 탐지기를 고칠 때 보고 참고한 표본
+# - 새 표본: 탐지기를 고칠 때 안 본 표본 → 처음 보는 대화에서도 잘 되는지 확인용
+GROUPS = {
+    "samples.md": "본 표본", "박승배.md": "본 표본", "박태민.md": "본 표본",
+    "장세은.md": "본 표본", "정윤재.md": "본 표본",
+    "신재원.md": "새 표본", "이주형.md": "새 표본",
+}
+GROUP_ORDER = ["본 표본", "새 표본", "기타"]   # 위 목록에 없는 새 파일은 "기타"
 
 # 표본에 한글로 적힌 기대 신호 → 탐지기 코드
 # 표본을 낸 사람마다 부르는 이름이 조금씩 달라서 비슷한 이름을 모두 적어 둔다.
@@ -100,7 +117,8 @@ def read_samples(path: Path) -> list[dict]:
         if m_main or m_blind:
             m = m_main or m_blind
             cur = {"id": m.group(1), "kind": m.group(2), "lines": [],
-                   "expected": set(), "unsupported": [], "file": path.name}
+                   "expected": set(), "unsupported": [], "file": path.name,
+                   "group": GROUPS.get(path.name, "기타")}
             if m_blind:
                 # [수업 적용] 2강 지능형 리스트(List Comprehension) — 쉼표로 나눈 이름에서 빈칸·'없음' 제거
                 labels = [x.strip() for x in m_blind.group(3).split(",") if x.strip() and x.strip() != "없음"]
@@ -123,12 +141,8 @@ def read_samples(path: Path) -> list[dict]:
     return [s for s in samples if s["lines"]]
 
 
-def measure(samples: list[dict]) -> dict:
-    """모든 표본에 analyze()를 돌리고 숫자를 센다."""
-    caught, missed, extra = Counter(), Counter(), Counter()
-    unsupported = Counter()
-    wrong = []
-    fp = fn = 0
+def run_analyze(samples: list[dict]) -> None:
+    """모든 표본에 analyze()를 돌려서 실제 결과를 표본에 적어 둔다."""
     for s in samples:
         result = analyze("\n".join(s["lines"]))
         # [수업 적용] 2강 Set 컴프리헨션 — 실제로 나온 신호 코드만 모음 (중복 제거)
@@ -138,7 +152,19 @@ def measure(samples: list[dict]) -> dict:
             found = actual & URL_CODES
             s["expected"] = (s["expected"] - {"URL_ANY"}) | (found or {"URL_ANY"})
         s["actual"], s["level"] = actual, result["level"]
+        s["correct"] = (actual == s["expected"]
+                        and not (s["kind"] == "정상" and actual)
+                        and not (s["kind"] == "위험" and not actual))
 
+
+def measure(samples: list[dict]) -> dict:
+    """run_analyze()로 결과를 적어 둔 표본들의 숫자를 센다."""
+    caught, missed, extra = Counter(), Counter(), Counter()
+    unsupported = Counter()
+    wrong = []
+    fp = fn = 0
+    for s in samples:
+        actual = s["actual"]
         is_fp = s["kind"] == "정상" and bool(actual)
         is_fn = s["kind"] == "위험" and not actual
         fp += is_fp
@@ -150,7 +176,7 @@ def measure(samples: list[dict]) -> dict:
             extra[code] += 1
         unsupported.update(s["unsupported"])
 
-        if is_fp or is_fn or actual != s["expected"]:
+        if not s["correct"]:
             wrong.append(s)
 
     normal = [s for s in samples if s["kind"] == "정상"]
@@ -168,23 +194,81 @@ def names(codes) -> str:
     return ", ".join(f"{CODE_NAME.get(c, c)}" for c in sorted(codes)) or "없음"
 
 
-def to_markdown(r: dict, files: list[Path]) -> str:
+def summary_row(name: str, r: dict) -> str:
+    return (f"| {name} | {r['normal'] + r['risky']}개 (정상 {r['normal']} / 위험 {r['risky']}) "
+            f"| **{pct(r['fp'], r['normal'])}** ({r['fp']}/{r['normal']}) "
+            f"| **{pct(r['fn'], r['risky'])}** ({r['fn']}/{r['risky']}) | {len(r['wrong'])}개 |")
+
+
+def summary_data(by_group: dict, samples: list[dict]) -> dict:
+    """다음 비교 때 읽을 수 있게 숫자와 대화별 결과를 저장용으로 정리"""
+    return {
+        "groups": {g: {"normal": r["normal"], "risky": r["risky"], "fp": r["fp"],
+                       "fn": r["fn"], "wrong": len(r["wrong"])} for g, r in by_group.items()},
+        "samples": {s["id"]: {"group": s["group"], "kind": s["kind"],
+                              "actual": sorted(s["actual"]), "correct": s["correct"]} for s in samples},
+    }
+
+
+def read_summary(path: Path):
+    """예전에 저장한 결과 파일에서 숫자를 읽어 옴 (없으면 None)"""
+    if not path.exists():
+        return None
+    m = re.search(r"<!-- summary-json: (.*?) -->", path.read_text(encoding="utf-8"))
+    return json.loads(m.group(1)) if m else None
+
+
+def compare_section(before: dict, after: dict, before_path: Path) -> list[str]:
+    out = ["", "## 수정 전후 비교", "",
+           f"수정 전 결과: `{before_path.relative_to(ROOT).as_posix()}`", "",
+           "| 그룹 | 오탐률 (전 → 후) | 미탐률 (전 → 후) | 틀린 대화 (전 → 후) |", "|---|---|---|---|"]
+    for g, a in after["groups"].items():
+        b = before["groups"].get(g)
+        if not b:
+            continue
+        out.append(f"| {g} | {pct(b['fp'], b['normal'])} → **{pct(a['fp'], a['normal'])}** "
+                   f"| {pct(b['fn'], b['risky'])} → **{pct(a['fn'], a['risky'])}** "
+                   f"| {b['wrong']}개 → **{a['wrong']}개** |")
+    # [수업 적용] 2강 지능형 리스트 — 수정 전후로 결과가 달라진 대화만 골라냄
+    changed = [(sid, before["samples"][sid], a) for sid, a in after["samples"].items()
+               if sid in before["samples"] and before["samples"][sid]["actual"] != a["actual"]]
+    out += ["", "### 결과가 바뀐 대화", ""]
+    if not changed:
+        out.append("결과가 바뀐 대화가 없습니다.")
+    else:
+        out += ["| 번호 | 그룹 | 구분 | 수정 전 | 수정 후 | 판정 |", "|---|---|---|---|---|---|"]
+        for sid, b, a in changed:
+            verdict = ("좋아짐 ✅" if a["correct"] and not b["correct"]
+                       else "나빠짐 ❌" if b["correct"] and not a["correct"] else "바뀜")
+            out.append(f"| {sid} | {a['group']} | {a['kind']} | {names(b['actual'])} | {names(a['actual'])} | {verdict} |")
+    return out
+
+
+def to_markdown(r: dict, by_group: dict, files: list[Path], samples: list[dict],
+                label: str, before, before_path: Path) -> str:
     out = [
-        "# 오탐·미탐 측정 결과 (이슈 #72)",
+        f"# 오탐·미탐 측정 결과{f' — {label}' if label else ''} (이슈 #72, #92)",
         "",
         f"- 측정일: {date.today().isoformat()}",
         f"- 표본 파일: {', '.join(f'`{p.relative_to(ROOT).as_posix()}`' for p in files)}",
         "- 다시 만들기: 저장소 맨 위 폴더에서 `py scripts/measure.py`",
+        "- 본 표본: 탐지기를 고칠 때 본 표본 / 새 표본: 고칠 때 안 본 표본 (신재원, 이주형)",
         "",
         "## 요약",
         "",
-        "| 항목 | 값 | 뜻 |",
-        "|---|---|---|",
-        f"| 전체 대화 | {r['normal'] + r['risky']}개 | 정상 {r['normal']}개 / 위험 {r['risky']}개 |",
-        f"| **오탐률** | **{pct(r['fp'], r['normal'])}** ({r['fp']}/{r['normal']}) | 정상 대화 중 신호가 나온 비율 |",
-        f"| **미탐률** | **{pct(r['fn'], r['risky'])}** ({r['fn']}/{r['risky']}) | 위험 대화 중 신호를 하나도 못 잡은 비율 |",
+        "| 그룹 | 대화 | 오탐률 | 미탐률 | 틀린 대화 |",
+        "|---|---|---|---|---|",
+        summary_row("**전체**", r),
+        *[summary_row(g, gr) for g, gr in by_group.items()],
         "",
-        "## 신호 종류별",
+        "- 오탐률: 정상 대화 중 신호가 나온 비율",
+        "- 미탐률: 위험 대화 중 신호를 하나도 못 잡은 비율",
+    ]
+    if before:
+        out += compare_section(before, summary_data(by_group, samples), before_path)
+    out += [
+        "",
+        "## 신호 종류별 (전체)",
         "",
         "| 신호 | 코드 | 잡은 수 | 놓친 수 | 기대 안 했는데 나온 수 |",
         "|---|---|---|---|---|",
@@ -202,7 +286,7 @@ def to_markdown(r: dict, files: list[Path]) -> str:
     if not r["wrong"]:
         out.append("틀린 대화가 없습니다.")
     else:
-        out += ["| 번호 | 구분 | 기대 | 실제 | 왜 틀렸나 |", "|---|---|---|---|---|"]
+        out += ["| 번호 | 그룹 | 구분 | 기대 | 실제 | 왜 틀렸나 |", "|---|---|---|---|---|---|"]
         for s in r["wrong"]:
             if s["kind"] == "정상" and s["actual"]:
                 why = "오탐"
@@ -213,12 +297,18 @@ def to_markdown(r: dict, files: list[Path]) -> str:
             exp = names(s["expected"]) if s["expected"] or not s["unsupported"] else ""
             if s["unsupported"]:
                 exp += (" + " if exp else "") + f"탐지기 없음: {', '.join(s['unsupported'])}"
-            out.append(f"| {s['id']} | {s['kind']} | {exp} | {names(s['actual'])} | {why} |")
-    out.append("")
+            out.append(f"| {s['id']} | {s['group']} | {s['kind']} | {exp} | {names(s['actual'])} | {why} |")
+    out += ["", f"<!-- summary-json: {json.dumps(summary_data(by_group, samples), ensure_ascii=False)} -->", ""]
     return "\n".join(out)
 
 
 def main() -> None:
+    ap = argparse.ArgumentParser(description="오탐·미탐 측정")
+    ap.add_argument("--out", default=str(OUT), help="결과를 저장할 파일 (기본: docs/measurement.md)")
+    ap.add_argument("--label", default="", help='결과 제목에 붙일 말 (예: "수정 전")')
+    args = ap.parse_args()
+    out_path = Path(args.out).resolve()
+
     files = [p for p in SAMPLE_FILES if p.exists()]
     # [수업 적용] 2강 지능형 리스트 — 여러 파일의 표본을 한 리스트로 펼침
     per_file = {p: read_samples(p) for p in files}
@@ -226,12 +316,22 @@ def main() -> None:
         mark = "" if found else "  ← 대화를 하나도 못 읽음! 파일 형식 확인 필요"
         print(f"{p.name}: {len(found)}개{mark}")
     samples = [s for found in per_file.values() for s in found]
+    run_analyze(samples)
     r = measure(samples)
-    OUT.write_text(to_markdown(r, files), encoding="utf-8")
+    # [수업 적용] 2강 딕셔너리 컴프리헨션 — 그룹별로 표본을 나눠서 따로 셈
+    by_group = {g: measure([s for s in samples if s["group"] == g])
+                for g in GROUP_ORDER if any(s["group"] == g for s in samples)}
+
+    # 수정 전 결과 파일이 있고, 지금 그 파일을 새로 만드는 게 아니면 비교표도 만든다
+    before = read_summary(BEFORE) if out_path != BEFORE.resolve() else None
+    out_path.write_text(to_markdown(r, by_group, files, samples, args.label, before, BEFORE), encoding="utf-8")
 
     print(f"대화 {len(samples)}개 측정 (정상 {r['normal']} / 위험 {r['risky']})")
-    print(f"오탐률 {pct(r['fp'], r['normal'])}  미탐률 {pct(r['fn'], r['risky'])}  틀린 대화 {len(r['wrong'])}개")
-    print(f"결과 저장: {OUT.relative_to(ROOT).as_posix()}")
+    for name, gr in [("전체", r), *by_group.items()]:
+        print(f"  {name}: 오탐률 {pct(gr['fp'], gr['normal'])}  미탐률 {pct(gr['fn'], gr['risky'])}  틀린 대화 {len(gr['wrong'])}개")
+    if before:
+        print("수정 전후 비교 포함")
+    print(f"결과 저장: {out_path.relative_to(ROOT).as_posix()}")
 
 
 if __name__ == "__main__":
