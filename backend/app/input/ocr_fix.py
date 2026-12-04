@@ -15,16 +15,12 @@ OCR_TYPOS: dict[str, str] = {
     "카록": "카톡",           # 실험에서 실제로 나온 오타 (톡 → 록)
     "안전걸제": "안전결제",
     "안전결재": "안전결제",
+    "안슨결제": "안전결제",   # 캡처 10장 실험 N06 (#90)
     "계솨": "계좌",
     "게좌": "계좌",
+    "계좌이처": "계좌이체",   # 캡처 10장 실험 N06 (#90)
 }
 
-
-def fix_ocr_typos(text: str) -> str:
-    """OCR_TYPOS에 있는 틀린 단어를 원래 단어로 바꾼 문장을 돌려줌"""
-    for wrong, right in OCR_TYPOS.items():
-        text = text.replace(wrong, right)
-    return text
 
 # OCR이 단어 중간에 띄어쓰기를 넣는 경우 (예: "안전결 제" → "안전결제")
 # 위험 신호와 관련된 단어만 붙임 → 정상 문장에는 영향 없음
